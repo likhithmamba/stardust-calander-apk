@@ -23,6 +23,8 @@ interface ChronosState {
     viewState: {
         stressLevel: number; // Calculated from total mass of 'MATTER'
         timeTheta: number; // Current rotation of the ring
+        lastInteraction: number; // Timestamp
+        dailyStress: number; // Accumulator for the "Daily Reaction"
     };
 
     // Actions
@@ -30,6 +32,7 @@ interface ChronosState {
     removeEntity: (id: string) => void;
     updateEntityPosition: (id: string, orbitRadius: number, theta: number) => void;
     setTimeTheta: (theta: number) => void;
+    scheduleMatter: (id: string) => void;
 }
 
 export const useChronosStore = create<ChronosState>()(
@@ -39,6 +42,8 @@ export const useChronosStore = create<ChronosState>()(
             viewState: {
                 stressLevel: 0,
                 timeTheta: 0,
+                lastInteraction: Date.now(),
+                dailyStress: 0,
             },
 
             addEntity: (type, data) => set((state) => {
@@ -93,7 +98,38 @@ export const useChronosStore = create<ChronosState>()(
 
             setTimeTheta: (theta) => set((state) => ({
                 viewState: { ...state.viewState, timeTheta: theta }
-            }))
+            })),
+
+            // --- Logic Improvisation ---
+
+            // "Smart Schedule": Converts Matter -> Energy
+            // Finds the next empty slot on the ring if 12h view? 
+            // For now, simpler: It slots it at the "Now" needle (top) + offset.
+            scheduleMatter: (id) => set((state) => {
+                const entity = state.entities.find(e => e.id === id);
+                if (!entity || entity.type !== 'MATTER') return state;
+
+                // 1. Calculate duration in radians
+                const durationRad = (entity.data.duration / 60 / 12) * Math.PI * 2;
+
+                // 2. Find collision-free slot?
+                // Logic: Iterate existing ENERGY
+                // For this demo, let's just place it at current "Time Theta" (Needle)
+                // But normally we'd scan.
+                const targetTheta = (state.viewState.timeTheta + Math.PI * 1.5) % (Math.PI * 2); // Top of screen ish
+
+                return {
+                    entities: state.entities.map(e =>
+                        e.id === id ? {
+                            ...e,
+                            type: 'ENERGY',
+                            theta: targetTheta,
+                            orbitRadius: 0.4 // Lock to ring radius
+                        } : e
+                    ),
+                    viewState: { ...state.viewState, stressLevel: state.viewState.stressLevel - entity.mass }
+                };
+            })
         }),
         {
             name: 'chronos-singularity-storage',

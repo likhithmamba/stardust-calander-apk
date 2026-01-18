@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Dimensions } from 'react-native';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring, interpolate, Extrapolate } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring, interpolate, Extrapolate, runOnJS } from 'react-native-reanimated';
 import { NebulaShader } from './Background/NebulaShader';
 import { ParticleField } from './fx/ParticleField';
 import { HeliosRing } from './HeliosRing';
@@ -9,6 +9,7 @@ import { MatterNode } from './MatterNode';
 import { FishEyeList } from '../layout/FishEyeList';
 import { StatusBar } from 'expo-status-bar';
 import { useChronosStore } from '../store/ChronosStore';
+import { useChronosRuntime } from '../logic/ChronosRuntime';
 import { Plus, List, Circle as CircleIcon } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 
@@ -18,6 +19,7 @@ type ViewMode = 'RING' | 'LIST';
 
 export const HeliosDashboard = () => {
     const [mode, setMode] = useState<ViewMode>('RING');
+    const { trackInteraction } = useChronosRuntime();
     const entities = useChronosStore(state => state.entities);
     const addEntity = useChronosStore(state => state.addEntity);
 
@@ -37,13 +39,19 @@ export const HeliosDashboard = () => {
     }, [mode]);
 
     const handleAdd = () => {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        trackInteraction('FAB_PRESS');
         addEntity('MATTER', {
             title: `Task ${Math.floor(Math.random() * 100)}`,
             tag: Math.random() > 0.5 ? 'Work' : 'Personal',
             duration: 30,
             urgency: Math.random() * 10
         });
+    };
+
+    const toggleMode = () => {
+        const newMode = mode === 'RING' ? 'LIST' : 'RING';
+        setMode(newMode);
+        trackInteraction('MODE_SWITCH', { mode: newMode });
     };
 
     const matterNodes = entities.filter(e => e.type === 'MATTER');
@@ -72,12 +80,12 @@ export const HeliosDashboard = () => {
         .onEnd((e) => {
             if (e.velocityY < -500 && mode === 'RING') {
                 // Swipe Up
-                require('react-native').runOnJS(setMode)('LIST');
-                require('react-native').runOnJS(Haptics.impactAsync)(Haptics.ImpactFeedbackStyle.Heavy);
+                runOnJS(setMode)('LIST');
+                runOnJS(trackInteraction)('SWIPE_UP_WARP');
             } else if (e.velocityY > 500 && mode === 'LIST') {
                 // Swipe Down
-                require('react-native').runOnJS(setMode)('RING');
-                require('react-native').runOnJS(Haptics.impactAsync)(Haptics.ImpactFeedbackStyle.Heavy);
+                runOnJS(setMode)('RING');
+                runOnJS(trackInteraction)('SWIPE_DOWN_BACK');
             }
         });
 
@@ -122,7 +130,7 @@ export const HeliosDashboard = () => {
                 {/* Layer 5: Controls */}
                 <View style={styles.controls}>
                     {/* Mode Switcher */}
-                    <TouchableOpacity onPress={() => setMode(mode === 'RING' ? 'LIST' : 'RING')} style={styles.modeBtn}>
+                    <TouchableOpacity onPress={toggleMode} style={styles.modeBtn}>
                         {mode === 'RING' ? <List color="#00F0FF" /> : <CircleIcon color="#00F0FF" />}
                     </TouchableOpacity>
 
